@@ -6,13 +6,16 @@ This package defines the common TypeScript interfaces that all LLM adapter packa
 
 ## Overview
 
-`@noetaris/harness-types` is a types-only package with zero runtime code and zero dependencies. It provides the canonical definitions for messages, tools, and the `LLM` interface — the surface that all adapters (Anthropic, OpenAI, Gemini, etc.) must satisfy.
+`@noetaris/harness-types` is a types package with zero dependencies and one small runtime helper, `toBlocks()`. It provides the canonical definitions for messages, tools, and the `LLM` interface — the surface that all adapters (Anthropic, OpenAI, Gemini, etc.) must satisfy.
 
 ## Types
 
 | Type | Description |
 |------|-------------|
-| `Message` | Discriminated union: `{ role: 'user'; content: string }` \| `{ role: 'assistant'; content?: string; toolCalls?: ToolCall[] }` \| `{ role: 'tool'; toolCallId: string; content: string }` |
+| `Message` | Discriminated union: `{ role: 'user'; content: string \| ContentBlock[] }` \| `{ role: 'assistant'; content?: string; toolCalls?: ToolCall[] }` \| `{ role: 'tool'; toolCallId: string; content: string }` |
+| `TextBlock` | `{ type: 'text'; text: string }` — a run of text inside a user message |
+| `ImageBlock` | `{ type: 'image'; data: string; mediaType: string }` — an image inside a user message; `data` is raw base64 (see [Image input](#image-input)) |
+| `ContentBlock` | `TextBlock \| ImageBlock` |
 | `Tool` | `{ name: string; description: string; inputSchema: Record<string, unknown> }` |
 | `ToolCall` | `{ id: string; name: string; input: unknown }` |
 | `LLMResponse` | `{ text: string; toolCalls: ToolCall[]; stopReason: 'end' \| 'tool_use' \| 'max_tokens'; usage: { inputTokens: number; outputTokens: number; contextWindowSize?: number } }` — `usage` is always present; all adapters must populate it |
@@ -21,6 +24,32 @@ This package defines the common TypeScript interfaces that all LLM adapter packa
 | `ToolCallEvent` | `"tool.call"` payload: `{ toolName: string; toolCallId: string; input?: unknown }` (`input` opt-in) |
 | `ToolResultEvent` | `"tool.result"` payload: `{ toolName: string; toolCallId: string; durationMs: number; result?: unknown; error?: unknown }` (`result`/`error` opt-in) |
 | `LLM` | `{ invoke(messages: Message[], options?: { tools?: Tool[] }): Promise<LLMResponse> }` |
+
+The one runtime export is `toBlocks(content: string | ContentBlock[]): ContentBlock[]`. It turns a string into a single text block and returns an array as it is.
+
+## Image input
+
+A `user` message can carry images next to text. Pass an array of blocks instead of a string:
+
+```ts
+import type { Message } from '@noetaris/harness-types'
+
+const message: Message = {
+  role: 'user',
+  content: [
+    { type: 'text', text: 'What is in this picture?' },
+    { type: 'image', data: pngBytes.toString('base64'), mediaType: 'image/png' },
+  ],
+}
+```
+
+- `data` is raw base64 with no `data:` prefix. Adapters do not strip or check it.
+- Only base64 is supported. URL sources are not supported yet.
+- Only the `user` arm can carry images. `assistant` and `tool` messages stay text.
+- `content: []` is allowed by the type, but providers may reject it. Don't send an empty array.
+- `mediaType` is a plain string. Each adapter checks it against what its provider accepts, so the accepted types differ. See the README of your adapter: [Anthropic](https://github.com/noetaris-lab/harness-anthropic), [OpenAI](https://github.com/noetaris-lab/harness-openai), [Gemini](https://github.com/noetaris-lab/harness-google), [Ollama](https://github.com/noetaris-lab/harness-ollama).
+- The model must be able to read images. The adapters do not check this.
+- Large images in session state are expensive to store. See [Large media in session state](https://github.com/noetaris-lab/harness/blob/main/LIMITATIONS.md).
 
 ## Installation
 
@@ -41,6 +70,22 @@ class MyAdapter implements LLM {
   }
 }
 ```
+
+An adapter that handles image input can use `toBlocks()` to treat a string and an array the same way:
+
+```ts
+import { toBlocks } from '@noetaris/harness-types'
+
+for (const block of toBlocks(message.content)) {
+  if (block.type === 'text') {
+    // block.text
+  } else {
+    // block.data (base64) and block.mediaType
+  }
+}
+```
+
+`toBlocks` is a value import, not a type import. An adapter that calls it needs `@noetaris/harness-types` installed at runtime, not only at build time.
 
 ## Related Packages
 
