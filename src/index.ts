@@ -11,7 +11,7 @@ export type TextBlock = { type: 'text'; text: string }
  * An image inside a user message.
  *
  * `data` is raw base64 with no `data:` prefix. `mediaType` is the MIME type
- * (e.g. `'image/png'`); each adapter checks it against what its provider accepts.
+ * (e.g. `'image/png'`); Anthropic, OpenAI and Ollama throw on types they do not accept; Gemini passes any value through.
  */
 export type ImageBlock = { type: 'image'; data: string; mediaType: string }
 

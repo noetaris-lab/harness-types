@@ -47,7 +47,7 @@ const message: Message = {
 - Only base64 is supported. URL sources are not supported yet.
 - Only the `user` arm can carry images. `assistant` and `tool` messages stay text.
 - `content: []` is allowed by the type, but providers may reject it. Don't send an empty array.
-- `mediaType` is a plain string. Each adapter checks it against what its provider accepts, so the accepted types differ. See the README of your adapter: [Anthropic](https://github.com/noetaris-lab/harness-anthropic), [OpenAI](https://github.com/noetaris-lab/harness-openai), [Gemini](https://github.com/noetaris-lab/harness-google), [Ollama](https://github.com/noetaris-lab/harness-ollama).
+- `mediaType` is a plain string. Anthropic, OpenAI and Ollama check it and throw on types they do not accept. Gemini passes any value through and the provider decides. The accepted types differ per adapter. See the README of your adapter: [Anthropic](https://github.com/noetaris-lab/harness-anthropic), [OpenAI](https://github.com/noetaris-lab/harness-openai), [Gemini](https://github.com/noetaris-lab/harness-google), [Ollama](https://github.com/noetaris-lab/harness-ollama).
 - The model must be able to read images. The adapters do not check this.
 - Large images in session state are expensive to store. See [Large media in session state](https://github.com/noetaris-lab/harness/blob/main/LIMITATIONS.md).
 
