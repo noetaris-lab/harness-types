@@ -4,17 +4,42 @@
  * @packageDocumentation
  */
 
+/** A run of plain text inside a user message. */
+export type TextBlock = { type: 'text'; text: string }
+
+/**
+ * An image inside a user message.
+ *
+ * `data` is raw base64 with no `data:` prefix. `mediaType` is the MIME type
+ * (e.g. `'image/png'`); each adapter checks it against what its provider accepts.
+ */
+export type ImageBlock = { type: 'image'; data: string; mediaType: string }
+
+/** One piece of user-message content. */
+export type ContentBlock = TextBlock | ImageBlock
+
 /**
  * A single turn in a conversation.
  *
- * - `user` — text input from the human side.
+ * - `user` — input from the human side: a string, or blocks mixing text and images.
+ *   An empty block array is allowed by the type but may be rejected by providers; don't send one.
  * - `assistant` — model reply, optionally carrying tool-call requests.
  * - `tool` — result returned to the model after a tool call.
  */
 export type Message =
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string | ContentBlock[] }
   | { role: 'assistant'; content?: string; toolCalls?: ToolCall[] }
   | { role: 'tool'; toolCallId: string; content: string }
+
+/**
+ * Normalize user-message content to blocks.
+ *
+ * A string becomes one text block (an empty string stays one empty text block).
+ * An array is returned as-is, same reference, with no validation.
+ */
+export function toBlocks(content: string | ContentBlock[]): ContentBlock[] {
+  return typeof content === 'string' ? [{ type: 'text', text: content }] : content
+}
 
 /**
  * A tool the LLM may invoke during a conversation turn.

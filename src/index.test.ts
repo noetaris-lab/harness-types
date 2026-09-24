@@ -1,5 +1,6 @@
 import { describe, it, expectTypeOf, expect } from 'vitest'
-import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent } from './index.js'
+import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, ContentBlock, TextBlock, ImageBlock } from './index.js'
+import { toBlocks } from './index.js'
 
 describe('Message discriminated union', () => {
 
@@ -359,6 +360,86 @@ describe('Utilization computation pattern', () => {
 
     // act / assert
     expect(computeUtilization(usage)).toBeUndefined()
+  })
+
+})
+
+describe('toBlocks', () => {
+
+  it('wraps a string in a single text block', () => {
+    // act / assert
+    expect(toBlocks('hi')).toEqual([{ type: 'text', text: 'hi' }])
+  })
+
+  it('returns the same array reference when given blocks', () => {
+    // arrange
+    const blocks: ContentBlock[] = [
+      { type: 'text', text: 'look' },
+      { type: 'image', data: 'AAAA', mediaType: 'image/png' },
+    ]
+
+    // act / assert
+    expect(toBlocks(blocks)).toBe(blocks)
+  })
+
+  it('returns an empty array for an empty array without throwing', () => {
+    // act / assert
+    expect(toBlocks([])).toEqual([])
+  })
+
+  it('keeps an empty string as one empty text block, not an empty array', () => {
+    // act / assert
+    expect(toBlocks('')).toEqual([{ type: 'text', text: '' }])
+  })
+
+})
+
+describe('ContentBlock and the widened user message', () => {
+
+  it('still accepts string content on the user arm', () => {
+    const msg: Message = { role: 'user', content: 'hi' }
+    void msg
+  })
+
+  it('accepts a text block and an image block on the user arm', () => {
+    const msg: Message = {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Check my work' },
+        { type: 'image', data: 'AAAA', mediaType: 'image/png' },
+      ],
+    }
+    void msg
+  })
+
+  it('requires mediaType on an image block', () => {
+    // @ts-expect-error — mediaType is required; adapters cannot build a request without it
+    const _image: ImageBlock = { type: 'image', data: 'AAAA' }
+    void _image
+  })
+
+  it('does not widen the assistant or tool arms', () => {
+    const blocks: ContentBlock[] = [{ type: 'text', text: 'x' }]
+    // @ts-expect-error — assistant content stays a plain string
+    const _assistant: Message = { role: 'assistant', content: blocks }
+    // @ts-expect-error — tool content stays a plain string
+    const _tool: Message = { role: 'tool', toolCallId: 'tc-1', content: blocks }
+    void _assistant
+    void _tool
+  })
+
+  it('is TextBlock | ImageBlock and narrows on type', () => {
+    expectTypeOf<ContentBlock>().toEqualTypeOf<TextBlock | ImageBlock>()
+
+    // cast keeps the declared type as the full union; a bare literal would be narrowed on assignment
+    const block = { type: 'image', data: 'AAAA', mediaType: 'image/png' } as ContentBlock
+    if (block.type === 'image') {
+      expectTypeOf(block.data).toBeString()
+      expectTypeOf(block.mediaType).toBeString()
+    } else {
+      // @ts-expect-error — data exists only on the image arm
+      void block.data
+    }
   })
 
 })
