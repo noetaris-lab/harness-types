@@ -103,6 +103,12 @@ export interface LLMRequestEvent {
   providerName: string
   messages?:    unknown   // opt-in; adapter's internal translated representation
   tools?:       unknown   // opt-in; adapter's internal translated representation
+  /**
+   * Correlation id for this single `invoke()` call, minted per call by the adapter and
+   * carried on both the `"llm.request"` and the matching `"llm.response"` event, so an
+   * observer can pair them reliably even when concurrent fork branches interleave.
+   */
+  callId?:      string
 }
 
 /**
@@ -121,6 +127,11 @@ export interface LLMUsageEvent {
   providerName:      string
   output?:           unknown   // opt-in; normalized LLMResponse or raw provider output; may be sensitive
   contextWindowSize?: number
+  /**
+   * Correlation id matching the `"llm.request"` event for the same `invoke()` call
+   * (see {@link LLMRequestEvent.callId}). Lets an observer pair request and response.
+   */
+  callId?:           string
 }
 
 /**
