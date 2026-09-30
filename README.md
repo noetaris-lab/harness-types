@@ -6,7 +6,7 @@ This package defines the common TypeScript interfaces that all LLM adapter packa
 
 ## Overview
 
-`@noetaris/harness-types` is a types package with zero dependencies and one small runtime helper, `toBlocks()`. It provides the canonical definitions for messages, tools, and the `LLM` interface — the surface that all adapters (Anthropic, OpenAI, Gemini, etc.) must satisfy.
+`@noetaris/harness-types` is a types package with zero dependencies and two small runtime helpers, `toBlocks()` and `runTool()`. It provides the canonical definitions for messages, tools, and the `LLM` interface — the surface that all adapters (Anthropic, OpenAI, Gemini, etc.) must satisfy.
 
 ## Types
 
@@ -19,13 +19,15 @@ This package defines the common TypeScript interfaces that all LLM adapter packa
 | `Tool` | `{ name: string; description: string; inputSchema: Record<string, unknown> }` |
 | `ToolCall` | `{ id: string; name: string; input: unknown }` |
 | `LLMResponse` | `{ text: string; toolCalls: ToolCall[]; stopReason: 'end' \| 'tool_use' \| 'max_tokens'; usage: { inputTokens: number; outputTokens: number; contextWindowSize?: number } }` — `usage` is always present; all adapters must populate it |
-| `LLMRequestEvent` | `"llm.request"` payload: `{ modelId: string; providerName: string; messages?: unknown; tools?: unknown }` (`messages`/`tools` opt-in) |
+| `LLMRequestEvent` | `"llm.request"` payload: `{ modelId: string; providerName: string; messages?: unknown; tools?: unknown; callId?: string }` (`messages`/`tools` opt-in; `callId` pairs the event with its `"llm.response"`) |
 | `LLMUsageEvent` | `"llm.response"` payload: `{ tokens: { input: number; output: number }; modelId: string; stopReason: LLMResponse['stopReason']; providerName: string; output?: unknown; contextWindowSize?: number }` |
 | `ToolCallEvent` | `"tool.call"` payload: `{ toolName: string; toolCallId: string; input?: unknown }` (`input` opt-in) |
-| `ToolResultEvent` | `"tool.result"` payload: `{ toolName: string; toolCallId: string; durationMs: number; result?: unknown; error?: unknown }` (`result`/`error` opt-in) |
+| `ToolResultEvent` | `"tool.result"` payload: `{ toolName: string; toolCallId: string; durationMs: number; result?: unknown; error?: unknown }` (`result` opt-in; `error` is set whenever the tool threw) |
+| `ToolRunContext` | `{ emit(name, payload?): void; within<T>(type, payload, fn): Promise<T> }` — the part of a step `ctx` that `runTool` needs |
+| `RunToolOptions` | `{ captureIO?: boolean }` — options of `runTool` |
 | `LLM` | `{ invoke(messages: Message[], options?: { tools?: Tool[] }): Promise<LLMResponse> }` |
 
-The one runtime export is `toBlocks(content: string | ContentBlock[]): ContentBlock[]`. It turns a string into a single text block and returns an array as it is.
+The runtime exports are `toBlocks(content: string | ContentBlock[]): ContentBlock[]`, which turns a string into a single text block and returns an array as it is, and [`runTool`](#reporting-tool-calls).
 
 ## Image input
 
@@ -50,6 +52,33 @@ const message: Message = {
 - `mediaType` is a plain string. Anthropic, OpenAI and Ollama check it and throw on types they do not accept. Gemini passes any value through and the provider decides. The accepted types differ per adapter. See the README of your adapter: [Anthropic](https://github.com/noetaris-lab/harness-anthropic), [OpenAI](https://github.com/noetaris-lab/harness-openai), [Gemini](https://github.com/noetaris-lab/harness-google), [Ollama](https://github.com/noetaris-lab/harness-ollama).
 - The model must be able to read images. The adapters do not check this.
 - Large images in session state are expensive to store. See [Large media in session state](https://github.com/noetaris-lab/harness/blob/main/LIMITATIONS.md).
+
+## Reporting tool calls
+
+`runTool(ctx, call, fn, options?)` runs one tool call and reports it. It emits `"tool.call"`,
+runs `fn` inside `ctx.within('tool.call', { toolCallId })`, then emits `"tool.result"` with
+`durationMs`. If `fn` throws, `"tool.result"` carries the thrown value as `error` and the same
+value is rethrown. It returns `fn`'s value.
+
+```ts
+import { runTool } from '@noetaris/harness-types'
+
+// inside a step
+const outputs = await Promise.all(
+  state.toolCalls.map(call => runTool(ctx, call, () => toolImpls[call.name](call.input))),
+)
+```
+
+- `ctx` is the step's `ctx` from `@noetaris/harness` 0.7 or later, or any object with `emit` and
+  `within` (see `ToolRunContext`). With an OTel observer, the tool's span is the active span while
+  `fn` runs, so a sub agent or an instrumented HTTP call made by the tool nests under it. See the
+  [OTel bridge](https://github.com/noetaris-lab/harness-otel).
+- `options.captureIO` (default `false`) puts the call's `input` on `"tool.call"` and the tool's
+  result on `"tool.result"`. They may contain sensitive data. An OTel observer records them only
+  when its `captureToolIO` option is on as well.
+- `"tool.result"` always carries `error` when the tool threw, whatever `captureIO` says; a thrown
+  `undefined` is reported as `Error('tool threw undefined')`.
+- Calls made at the same time keep their own events, told apart by `toolCallId`.
 
 ## Installation
 
