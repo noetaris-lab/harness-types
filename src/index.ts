@@ -148,8 +148,9 @@ export interface ToolCallEvent {
 /**
  * Payload emitted on `"tool.result"` after a tool completes or throws.
  *
- * `result` and `error` are opt-in — they may contain sensitive data; omit by default.
- * Set `error` when the tool threw; leave it absent on success.
+ * `result` is opt-in — it may contain sensitive data; omit by default.
+ * `error` is set whenever the tool threw (the thrown value) and absent on success; it is how
+ * consumers tell a failed call from a successful one, so it is not gated.
  */
 export interface ToolResultEvent {
   toolName:   string
@@ -176,3 +177,5 @@ export interface LLM {
    */
   invoke(messages: Message[], options?: { tools?: Tool[] }): Promise<LLMResponse>
 }
+
+export { runTool, type ToolRunContext, type RunToolOptions } from './run-tool.js'
