@@ -38,6 +38,7 @@
       "esbuild"
     ]
   },
+  "dependencies": {},
   "devDependencies": {
     "@types/node": "^25.8.0",
     "tsup": "^8.5.1",
