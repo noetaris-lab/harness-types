@@ -1,5 +1,5 @@
 import { describe, it, expectTypeOf, expect } from 'vitest'
-import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, ContentBlock, TextBlock, ImageBlock } from './index.js'
+import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, LLMErrorEvent, ContentBlock, TextBlock, ImageBlock } from './index.js'
 import { toBlocks } from './index.js'
 
 describe('Message discriminated union', () => {
@@ -170,7 +170,7 @@ describe('LLMRequestEvent optional field presence', () => {
 
   it('returns undefined for messages and tools when constructed with only required fields', () => {
     // arrange
-    const event: LLMRequestEvent = { modelId: 'gpt-4o', providerName: 'openai' }
+    const event: LLMRequestEvent = { callId: 'call-1', modelId: 'gpt-4o', providerName: 'openai' }
 
     // act
     const messages = event.messages
@@ -183,9 +183,9 @@ describe('LLMRequestEvent optional field presence', () => {
 
   it('carries exact values for all four fields when constructed with messages and tools', () => {
     // arrange
-    const msgs = [{ role: 'user', content: 'hello' }]
-    const tools = [{ name: 'search', description: 'web search', inputSchema: {} }]
-    const event: LLMRequestEvent = { modelId: 'claude-3-opus', providerName: 'anthropic', messages: msgs, tools: tools }
+    const msgs: Message[] = [{ role: 'user', content: 'hello' }]
+    const tools: Tool[] = [{ name: 'search', description: 'web search', inputSchema: {} }]
+    const event: LLMRequestEvent = { callId: 'call-1', modelId: 'claude-3-opus', providerName: 'anthropic', messages: msgs, tools: tools }
 
     // act
     const modelId = event.modelId
@@ -206,7 +206,7 @@ describe('LLMUsageEvent backward-compatible output field', () => {
 
   it('output is undefined when LLMUsageEvent is constructed without it', () => {
     // arrange
-    const event: LLMUsageEvent = { tokens: { input: 10, output: 5 }, modelId: 'gemini-1.5-pro', stopReason: 'end', providerName: 'google' }
+    const event: LLMUsageEvent = { callId: 'call-1', tokens: { input: 10, output: 5 }, modelId: 'gemini-1.5-pro', stopReason: 'end', providerName: 'google' }
 
     // act
     const output = event.output
@@ -217,14 +217,68 @@ describe('LLMUsageEvent backward-compatible output field', () => {
 
   it('output holds the exact supplied value when included in LLMUsageEvent', () => {
     // arrange
-    const response = { text: 'hello', toolCalls: [], stopReason: 'end' }
-    const event: LLMUsageEvent = { tokens: { input: 8, output: 12 }, modelId: 'llama3', stopReason: 'end', providerName: 'ollama', output: response }
+    const response: LLMResponse = { text: 'hello', toolCalls: [], stopReason: 'end', usage: { inputTokens: 8, outputTokens: 12 } }
+    const event: LLMUsageEvent = { callId: 'call-1', tokens: { input: 8, output: 12 }, modelId: 'llama3', stopReason: 'end', providerName: 'ollama', output: response }
 
     // act
     const output = event.output
 
     // assert
     expect(output).toBe(response)
+  })
+
+})
+
+describe('LLMRequestEvent', () => {
+
+  it('rejects an event without callId', () => {
+    // @ts-expect-error — callId is required
+    const _noCallId: LLMRequestEvent = { modelId: 'gpt-4o', providerName: 'openai' }
+    void _noCallId
+  })
+
+  it('types messages as Message[] and tools as Tool[]', () => {
+    expectTypeOf<LLMRequestEvent['messages']>().toEqualTypeOf<Message[] | undefined>()
+    expectTypeOf<LLMRequestEvent['tools']>().toEqualTypeOf<Tool[] | undefined>()
+  })
+
+})
+
+describe('LLMUsageEvent', () => {
+
+  it('rejects an event without callId', () => {
+    // @ts-expect-error — callId is required
+    const _noCallId: LLMUsageEvent = { tokens: { input: 1, output: 1 }, modelId: 'gpt-4o', stopReason: 'end', providerName: 'openai' }
+    void _noCallId
+  })
+
+  it('types output as LLMResponse', () => {
+    expectTypeOf<LLMUsageEvent['output']>().toEqualTypeOf<LLMResponse | undefined>()
+  })
+
+})
+
+describe('LLMErrorEvent', () => {
+
+  it('requires callId, modelId, providerName and error', () => {
+    const _complete: LLMErrorEvent = { callId: 'call-1', modelId: 'gpt-4o', providerName: 'openai', error: new Error('boom') }
+    void _complete
+    // @ts-expect-error — callId is required
+    const _noCallId: LLMErrorEvent = { modelId: 'gpt-4o', providerName: 'openai', error: new Error('boom') }
+    void _noCallId
+    // @ts-expect-error — modelId is required
+    const _noModelId: LLMErrorEvent = { callId: 'call-1', providerName: 'openai', error: new Error('boom') }
+    void _noModelId
+    // @ts-expect-error — providerName is required
+    const _noProvider: LLMErrorEvent = { callId: 'call-1', modelId: 'gpt-4o', error: new Error('boom') }
+    void _noProvider
+    // @ts-expect-error — error is required
+    const _noError: LLMErrorEvent = { callId: 'call-1', modelId: 'gpt-4o', providerName: 'openai' }
+    void _noError
+  })
+
+  it('types error as unknown', () => {
+    expectTypeOf<LLMErrorEvent['error']>().toEqualTypeOf<unknown>()
   })
 
 })
@@ -310,6 +364,7 @@ describe('LLMUsageEvent.contextWindowSize field', () => {
     // exactOptionalPropertyTypes requires narrowing before assigning optional field
     const cwSize = response.usage.contextWindowSize
     const event: LLMUsageEvent = {
+      callId: 'call-1',
       tokens: { input: 200, output: 50 },
       modelId: 'test-model',
       stopReason: 'end',
@@ -325,6 +380,7 @@ describe('LLMUsageEvent.contextWindowSize field', () => {
   it('LLMUsageEvent.contextWindowSize is undefined when adapter does not know', () => {
     // arrange
     const event: LLMUsageEvent = {
+      callId: 'call-1',
       tokens: { input: 100, output: 30 },
       modelId: 'unknown-model',
       stopReason: 'end',

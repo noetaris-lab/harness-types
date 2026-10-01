@@ -94,44 +94,62 @@ export interface LLMResponse {
  * Payload emitted by LLM adapters as an `"llm.request"` observer event,
  * immediately before the provider call is made.
  *
- * `messages` and `tools` are opt-in — they may contain sensitive data and are
- * typed as `unknown` because adapters pass their internal translated
- * representations; the framework never inspects this content.
+ * Each `invoke()` call that reaches this event is followed by exactly one of
+ * `"llm.response"` ({@link LLMUsageEvent}) or `"llm.error"` ({@link LLMErrorEvent}),
+ * carrying the same `callId`. A throw before this event emits nothing.
+ *
+ * `messages` and `tools` are opt-in — they may contain sensitive data. When present they
+ * are the normalized harness shapes passed to `invoke()`, not the provider-translated
+ * payloads. They are passed by reference; observers must not mutate them.
  */
 export interface LLMRequestEvent {
-  modelId:      string
-  providerName: string
-  messages?:    unknown   // opt-in; adapter's internal translated representation
-  tools?:       unknown   // opt-in; adapter's internal translated representation
   /**
    * Correlation id for this single `invoke()` call, minted per call by the adapter and
-   * carried on both the `"llm.request"` and the matching `"llm.response"` event, so an
-   * observer can pair them reliably even when concurrent fork branches interleave.
+   * carried on the `"llm.request"` event and on the matching `"llm.response"` or
+   * `"llm.error"` event, so an observer can pair them reliably even when concurrent
+   * fork branches interleave.
    */
-  callId?:      string
+  callId:       string
+  modelId:      string
+  providerName: string
+  messages?:    Message[]   // opt-in; the messages passed to invoke()
+  tools?:       Tool[]      // opt-in; the tools passed to invoke()
 }
 
 /**
- * Token-usage payload emitted by LLM adapters as an `"llm.response"` observer event.
+ * Token-usage payload emitted by LLM adapters as an `"llm.response"` observer event,
+ * after a successful provider call.
  *
  * Adapters that cannot report real token counts (e.g. mock adapters) emit `{ input: 0, output: 0 }`.
  *
- * `output` is opt-in — it may contain sensitive data; adapters default to omitting it.
+ * `output` is opt-in — it may contain sensitive data; adapters default to omitting it. When
+ * present it is the normalized {@link LLMResponse} that `invoke()` returns, passed by reference.
  * `contextWindowSize` mirrors `LLMResponse.usage.contextWindowSize` — present when the
  * adapter can determine it; absent otherwise.
  */
 export interface LLMUsageEvent {
+  /** Correlation id matching the `"llm.request"` event for the same `invoke()` call (see {@link LLMRequestEvent.callId}). */
+  callId:            string
   tokens:            { input: number; output: number }
   modelId:           string
   stopReason:        LLMResponse['stopReason']
   providerName:      string
-  output?:           unknown   // opt-in; normalized LLMResponse or raw provider output; may be sensitive
+  output?:           LLMResponse   // opt-in; may be sensitive
   contextWindowSize?: number
-  /**
-   * Correlation id matching the `"llm.request"` event for the same `invoke()` call
-   * (see {@link LLMRequestEvent.callId}). Lets an observer pair request and response.
-   */
-  callId?:           string
+}
+
+/**
+ * Payload emitted by LLM adapters as an `"llm.error"` observer event, when anything throws
+ * after `"llm.request"` was emitted and before `"llm.response"` would be (the provider call,
+ * response normalization). The adapter then rethrows the same value.
+ */
+export interface LLMErrorEvent {
+  /** Correlation id matching the `"llm.request"` event for the same `invoke()` call (see {@link LLMRequestEvent.callId}). */
+  callId:       string
+  modelId:      string
+  providerName: string
+  /** The thrown value, unchanged; any value, including `undefined`. */
+  error:        unknown
 }
 
 /**
