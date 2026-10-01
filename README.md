@@ -73,10 +73,11 @@ const outputs = await Promise.all(
 - `ctx` is the step's `ctx` from `@noetaris/harness` 0.7 or later, or any object with `emit` and
   `within` (see `ToolRunContext`). With an OTel observer, the tool's span is the active span while
   `fn` runs, so a sub agent or an instrumented HTTP call made by the tool nests under it. See the
-  [OTel bridge](https://github.com/noetaris-lab/harness-otel).
+  [OTel bridge](https://github.com/noetaris-lab/harness-otel) and its
+  [GenAI extension](https://github.com/noetaris-lab/harness-otel-genai), which opens the `execute_tool` span.
 - `options.captureIO` (default `false`) puts the call's `input` on `"tool.call"` and the tool's
-  result on `"tool.result"`. They may contain sensitive data. An OTel observer records them only
-  when its `captureToolIO` option is on as well.
+  result on `"tool.result"`. They may contain sensitive data. The GenAI extension records them
+  only when its `captureToolIO` option is on as well.
 - `"tool.result"` always carries `error` when the tool threw, whatever `captureIO` says; a thrown
   `undefined` is reported as `Error('tool threw undefined')`.
 - Calls made at the same time keep their own events, told apart by `toolCallId`.
