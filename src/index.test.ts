@@ -1,5 +1,5 @@
 import { describe, it, expectTypeOf, expect } from 'vitest'
-import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, LLMErrorEvent, ContentBlock, TextBlock, ImageBlock } from './index.js'
+import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, LLMErrorEvent, ContentBlock, TextBlock, ImageBlock, InvokeOptions } from './index.js'
 import { toBlocks } from './index.js'
 
 describe('Message discriminated union', () => {
@@ -92,6 +92,28 @@ describe('LLM', () => {
       })
     }
     expectTypeOf(adapter).toExtend<LLM>()
+  })
+
+  it('invoke takes InvokeOptions', () => {
+    expectTypeOf<Parameters<LLM['invoke']>[1]>().toEqualTypeOf<InvokeOptions | undefined>()
+  })
+
+})
+
+describe('InvokeOptions', () => {
+
+  it('has exactly tools, signal and system', () => {
+    expectTypeOf<InvokeOptions>().toEqualTypeOf<{ tools?: Tool[]; signal?: AbortSignal; system?: string | TextBlock[] }>()
+  })
+
+  it('system takes a string or text blocks and rejects image blocks', () => {
+    const _string: InvokeOptions = { system: 'be brief' }
+    const _blocks: InvokeOptions = { system: [{ type: 'text', text: 'x', cachePoint: true }] }
+    // @ts-expect-error — the system prompt is text only
+    const _image: InvokeOptions = { system: [{ type: 'image', data: 'AAAA', mediaType: 'image/png' }] }
+    void _string
+    void _blocks
+    void _image
   })
 
 })
@@ -242,6 +264,10 @@ describe('LLMRequestEvent', () => {
     expectTypeOf<LLMRequestEvent['tools']>().toEqualTypeOf<Tool[] | undefined>()
   })
 
+  it('types system as string or text blocks', () => {
+    expectTypeOf<LLMRequestEvent['system']>().toEqualTypeOf<string | TextBlock[] | undefined>()
+  })
+
 })
 
 describe('LLMUsageEvent', () => {
@@ -254,6 +280,10 @@ describe('LLMUsageEvent', () => {
 
   it('types output as LLMResponse', () => {
     expectTypeOf<LLMUsageEvent['output']>().toEqualTypeOf<LLMResponse | undefined>()
+  })
+
+  it('tokens has input, output and optional cacheRead / cacheWrite', () => {
+    expectTypeOf<LLMUsageEvent['tokens']>().toEqualTypeOf<{ input: number; output: number; cacheRead?: number; cacheWrite?: number }>()
   })
 
 })
@@ -334,19 +364,13 @@ describe('LLMResponse.usage when contextWindowSize is unknown', () => {
     expect(response.usage.contextWindowSize).toBeUndefined()
   })
 
-  it('mock adapter usage has zero token counts and undefined contextWindowSize', () => {
-    // arrange
-    const mockResponse: LLMResponse = {
-      text: '',
-      toolCalls: [],
-      stopReason: 'end',
-      usage: { inputTokens: 0, outputTokens: 0 },
-    }
+})
 
-    // act / assert
-    expect(mockResponse.usage.inputTokens).toBe(0)
-    expect(mockResponse.usage.outputTokens).toBe(0)
-    expect(mockResponse.usage.contextWindowSize).toBeUndefined()
+describe('LLMResponse.usage cache fields', () => {
+
+  it('cache fields are optional numbers', () => {
+    expectTypeOf<LLMResponse['usage']['cacheReadTokens']>().toEqualTypeOf<number | undefined>()
+    expectTypeOf<LLMResponse['usage']['cacheWriteTokens']>().toEqualTypeOf<number | undefined>()
   })
 
 })
@@ -496,6 +520,62 @@ describe('ContentBlock and the widened user message', () => {
       // @ts-expect-error — data exists only on the image arm
       void block.data
     }
+  })
+
+})
+
+describe('cachePoint', () => {
+
+  it('TextBlock and ImageBlock take cachePoint: true only', () => {
+    expectTypeOf<TextBlock['cachePoint']>().toEqualTypeOf<true | undefined>()
+    expectTypeOf<ImageBlock['cachePoint']>().toEqualTypeOf<true | undefined>()
+    // @ts-expect-error — only true marks a point; omit the field otherwise
+    const _textFalse: TextBlock = { type: 'text', text: 'x', cachePoint: false }
+    // @ts-expect-error — an explicit undefined is not a way to say "no point"
+    const _textUndefined: TextBlock = { type: 'text', text: 'x', cachePoint: undefined }
+    // @ts-expect-error — only true marks a point; omit the field otherwise
+    const _imageFalse: ImageBlock = { type: 'image', data: 'AAAA', mediaType: 'image/png', cachePoint: false }
+    // @ts-expect-error — an explicit undefined is not a way to say "no point"
+    const _imageUndefined: ImageBlock = { type: 'image', data: 'AAAA', mediaType: 'image/png', cachePoint: undefined }
+    void _textFalse
+    void _textUndefined
+    void _imageFalse
+    void _imageUndefined
+  })
+
+  it('a user message can mark a text and an image block', () => {
+    const msg: Message = {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'doc', cachePoint: true },
+        { type: 'image', data: 'AAAA', mediaType: 'image/png', cachePoint: true },
+      ],
+    }
+    void msg
+  })
+
+  it('a tool message cannot carry a cache point', () => {
+    // @ts-expect-error — tool results cannot be marked
+    const _tool: Message = { role: 'tool', toolCallId: 'tc-1', content: 'x', cachePoint: true }
+    void _tool
+  })
+
+  it('toBlocks leaves cachePoint as given', () => {
+    // arrange
+    const blocks: ContentBlock[] = [
+      { type: 'text', text: 'look' },
+      { type: 'image', data: 'AAAA', mediaType: 'image/png', cachePoint: true },
+    ]
+
+    // act
+    const fromString = toBlocks('hi')
+    const fromArray = toBlocks(blocks)
+
+    // assert
+    expect(fromString).toEqual([{ type: 'text', text: 'hi' }])
+    expect('cachePoint' in fromString[0]!).toBe(false)
+    expect(fromArray).toBe(blocks)
+    expect(fromArray[1]?.cachePoint).toBe(true)
   })
 
 })

@@ -13,20 +13,21 @@ This package defines the common TypeScript interfaces that all LLM adapter packa
 | Type | Description |
 |------|-------------|
 | `Message` | Discriminated union: `{ role: 'user'; content: string \| ContentBlock[] }` \| `{ role: 'assistant'; content?: string; toolCalls?: ToolCall[] }` \| `{ role: 'tool'; toolCallId: string; content: string }` |
-| `TextBlock` | `{ type: 'text'; text: string }` — a run of text inside a user message |
-| `ImageBlock` | `{ type: 'image'; data: string; mediaType: string }` — an image inside a user message; `data` is raw base64 (see [Image input](#image-input)) |
+| `TextBlock` | `{ type: 'text'; text: string; cachePoint?: true }` — a run of text inside a user message or a system prompt (`cachePoint`: see [Prompt caching](#prompt-caching)) |
+| `ImageBlock` | `{ type: 'image'; data: string; mediaType: string; cachePoint?: true }` — an image inside a user message; `data` is raw base64 (see [Image input](#image-input)) |
 | `ContentBlock` | `TextBlock \| ImageBlock` |
 | `Tool` | `{ name: string; description: string; inputSchema: Record<string, unknown> }` |
 | `ToolCall` | `{ id: string; name: string; input: unknown }` |
-| `LLMResponse` | `{ text: string; toolCalls: ToolCall[]; stopReason: 'end' \| 'tool_use' \| 'max_tokens'; usage: { inputTokens: number; outputTokens: number; contextWindowSize?: number } }` — `usage` is always present; all adapters must populate it |
-| `LLMRequestEvent` | `"llm.request"` payload: `{ callId: string; modelId: string; providerName: string; messages?: Message[]; tools?: Tool[] }` (`messages`/`tools` opt-in, the harness shapes passed to `invoke()`; `callId` pairs the event with its `"llm.response"` or `"llm.error"`) |
-| `LLMUsageEvent` | `"llm.response"` payload: `{ callId: string; tokens: { input: number; output: number }; modelId: string; stopReason: LLMResponse['stopReason']; providerName: string; output?: LLMResponse; contextWindowSize?: number }` (`output` opt-in) |
-| `LLMErrorEvent` | `"llm.error"` payload: `{ callId: string; modelId: string; providerName: string; error: unknown }` — emitted when the call throws after `"llm.request"`; `error` is the thrown value, which the adapter rethrows |
+| `LLMResponse` | `{ text: string; toolCalls: ToolCall[]; stopReason: 'end' \| 'tool_use' \| 'max_tokens'; usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number; contextWindowSize?: number } }` — `usage` is always present; all adapters must populate it. `inputTokens` is the total, cached tokens included (see [Prompt caching](#prompt-caching)) |
+| `LLMRequestEvent` | `"llm.request"` payload: `{ callId: string; modelId: string; providerName: string; messages?: Message[]; tools?: Tool[]; system?: string \| TextBlock[] }` (`messages`/`tools`/`system` opt-in, the harness shapes passed to `invoke()`; `callId` pairs the event with its `"llm.response"` or `"llm.error"`) |
+| `LLMUsageEvent` | `"llm.response"` payload: `{ callId: string; tokens: { input: number; output: number; cacheRead?: number; cacheWrite?: number }; modelId: string; stopReason: LLMResponse['stopReason']; providerName: string; output?: LLMResponse; contextWindowSize?: number }` (`output` opt-in; `tokens` carries the same numbers as `usage`, mock adapters included) |
+| `LLMErrorEvent` | `"llm.error"` payload: `{ callId: string; modelId: string; providerName: string; error: unknown }` — emitted when the call throws after `"llm.request"`; `error` is the thrown value, which the adapter rethrows (`signal.reason` for a cancelled call, see [Cancelling a call](#cancelling-a-call)) |
 | `ToolCallEvent` | `"tool.call"` payload: `{ toolName: string; toolCallId: string; input?: unknown }` (`input` opt-in) |
 | `ToolResultEvent` | `"tool.result"` payload: `{ toolName: string; toolCallId: string; durationMs: number; result?: unknown; error?: unknown }` (`result` opt-in; `error` is set whenever the tool threw) |
 | `ToolRunContext` | `{ emit(name, payload?): void; within<T>(type, payload, fn): Promise<T> }` — the part of a step `ctx` that `runTool` needs |
 | `RunToolOptions` | `{ captureIO?: boolean }` — options of `runTool` |
-| `LLM` | `{ invoke(messages: Message[], options?: { tools?: Tool[] }): Promise<LLMResponse> }` |
+| `InvokeOptions` | `{ tools?: Tool[]; signal?: AbortSignal; system?: string \| TextBlock[] }` — options of `invoke()` |
+| `LLM` | `{ invoke(messages: Message[], options?: InvokeOptions): Promise<LLMResponse> }` |
 
 The runtime exports are `toBlocks(content: string | ContentBlock[]): ContentBlock[]`, which turns a string into a single text block and returns an array as it is, and [`runTool`](#reporting-tool-calls).
 
@@ -52,7 +53,93 @@ const message: Message = {
 - `content: []` is allowed by the type, but providers may reject it. Don't send an empty array.
 - `mediaType` is a plain string. Anthropic, OpenAI and Ollama check it and throw on types they do not accept. Gemini passes any value through and the provider decides. The accepted types differ per adapter. See the README of your adapter: [Anthropic](https://github.com/noetaris-lab/harness-anthropic), [OpenAI](https://github.com/noetaris-lab/harness-openai), [Gemini](https://github.com/noetaris-lab/harness-google), [Ollama](https://github.com/noetaris-lab/harness-ollama).
 - The model must be able to read images. The adapters do not check this.
+- An image block can carry `cachePoint: true`, like a text block. See [Prompt caching](#prompt-caching).
 - Large images in session state are expensive to store. See [Large media in session state](https://github.com/noetaris-lab/harness/blob/main/LIMITATIONS.md).
+
+## Cancelling a call
+
+Pass an `AbortSignal` as `signal` to stop waiting for a call:
+
+```ts
+const response = await llm.invoke(messages, { signal: AbortSignal.timeout(30_000) })
+```
+
+- When the signal aborts, the adapter closes the HTTP request and `invoke()` rejects with `signal.reason`, not the provider SDK's own error. That is an `AbortError` `DOMException` for `controller.abort()` and a `TimeoutError` for `AbortSignal.timeout()`.
+- Already aborted when `invoke()` is called: it rejects with no observer event.
+- Aborted after `"llm.request"`: `"llm.error"` is emitted with `error: signal.reason`, then `invoke()` rejects with the same value.
+- Aborting frees the caller and closes the connection. It does **not** guarantee that the provider stops the work or stops billing for it.
+
+To tell a cancel from a failure, the caller checks `signal.aborted` (or `error === signal.reason`). An observer of `"llm.error"` does not see the signal. It can use `error.name` only for the default reasons: `AbortError` from `controller.abort()` with no argument, `TimeoutError` from `AbortSignal.timeout()`. A custom reason (`controller.abort(new Error('x'))`, `controller.abort('x')`) keeps its own name or has none.
+
+**Inside a step**, the harness does not pass the run's signal for you. To let `run.stop()` cut the call, pass it yourself:
+
+```ts
+const response = await ctx.llm.invoke(state.messages, { signal: ctx.signal })
+```
+
+Why it is not automatic: without it, `run.stop()` waits for the step to finish and pauses at the step boundary. With it, the step's call rejects, so the step fails with `$error` and may take its `onError` route. Each step chooses which behaviour it wants.
+
+## Prompt caching
+
+Some providers can reuse the start of a prompt they have seen before (a *prefix*) and bill it at a lower price.
+
+**Cache points.** Mark the end of a cacheable prefix with `cachePoint: true` on a text or image block:
+
+```ts
+const messages: Message[] = [{
+  role: 'user',
+  content: [
+    { type: 'text', text: longDocument, cachePoint: true },
+    { type: 'text', text: 'Summarise the document.' },
+  ],
+}]
+```
+
+- The provider may cache everything up to and including the marked block: the system prompt first, then the messages in order.
+- Adapters whose provider caches only at marked points (Anthropic) send it. Adapters whose provider caches automatically (OpenAI, Gemini) ignore it, and so does Ollama.
+- It is a hint, not a guarantee. The provider decides whether a cache entry is written or read (for example, a prefix may be too short to cache).
+- Anthropic allows at most 4 points per request. Its adapter throws before `"llm.request"` when there are more.
+- `cachePoint` takes only `true`. Omit the field for no point.
+- Tool messages (`role: 'tool'`) cannot be marked.
+
+**Usage fields.** `LLMResponse.usage` (and the `"llm.response"` event's `tokens`) report:
+
+| Field | Event field | Meaning |
+|---|---|---|
+| `inputTokens` | `input` | Total input tokens of the call, **cached tokens included**. Compare it with `contextWindowSize`. |
+| `cacheReadTokens?` | `cacheRead?` | Input tokens read from the cache. A part of `inputTokens`, not added to it. |
+| `cacheWriteTokens?` | `cacheWrite?` | Input tokens written to the cache. A part of `inputTokens`, not added to it. |
+
+An absent cache field means the adapter cannot know. A present `0` is a real count (no cache hit, nothing written).
+
+The uncached part, billed at the normal input price, is:
+
+```
+uncached = inputTokens − (cacheReadTokens ?? 0) − (cacheWriteTokens ?? 0)
+```
+
+Which fields each adapter reports is in its README.
+
+## System prompt
+
+Pass the system prompt as the `system` option, a string or text blocks:
+
+```ts
+await llm.invoke(messages, { system: 'You are a careful reviewer. Answer in English.' })
+
+await llm.invoke(messages, {
+  system: [
+    { type: 'text', text: styleGuide, cachePoint: true },
+    { type: 'text', text: 'Review the diff below.' },
+  ],
+})
+```
+
+- Each adapter sends it in its provider's native system slot. See your adapter's README for the mapping.
+- Text only: image blocks are not accepted.
+- A block of the system prompt can carry `cachePoint`. The system prompt is the most stable prefix, so it is a good place for one.
+- It is an option, not a `Message` role. It is not stored in the conversation, so pass it on every call. A session resumed later uses the prompt your code passes then, not an old one saved in state. There is exactly one system prompt per call.
+- On `"llm.request"`, `system` is opt-in like `messages`: adapters include it only when input capture is on.
 
 ## Reporting tool calls
 
@@ -93,13 +180,24 @@ Requires Node.js ≥ 22.
 ## Usage
 
 ```ts
-import type { LLM, Message, LLMResponse, Tool } from '@noetaris/harness-types'
+import type { LLM, Message, LLMResponse, InvokeOptions } from '@noetaris/harness-types'
 
 class MyAdapter implements LLM {
-  async invoke(messages: Message[], options?: { tools?: Tool[] }): Promise<LLMResponse> {
+  async invoke(messages: Message[], options?: InvokeOptions): Promise<LLMResponse> {
+    // options.tools, options.signal, options.system
     // ...
   }
 }
+```
+
+A caller, inside a step:
+
+```ts
+const response = await ctx.llm.invoke(state.messages, {
+  system: 'You are a helpful assistant.',
+  tools,
+  signal: ctx.signal,
+})
 ```
 
 An adapter that handles image input can use `toBlocks()` to treat a string and an array the same way:
@@ -124,6 +222,7 @@ for (const block of toBlocks(message.content)) {
 - [`@noetaris/harness-anthropic`](https://github.com/noetaris-lab/harness-anthropic) — Anthropic Claude adapter
 - [`@noetaris/harness-openai`](https://github.com/noetaris-lab/harness-openai) — OpenAI adapter
 - [`@noetaris/harness-google`](https://github.com/noetaris-lab/harness-google) — Google Gemini adapter
+- [`@noetaris/harness-ollama`](https://github.com/noetaris-lab/harness-ollama) — Ollama adapter
 
 ## License
 
