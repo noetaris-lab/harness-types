@@ -14,8 +14,8 @@ export type TextBlock = {
    * caches only at marked points (Anthropic) send it; adapters whose provider caches
    * automatically ignore it. A hint, not a guarantee: the provider decides whether a cache
    * entry is written or read (e.g. a minimum prefix length). Anthropic allows at most 4 points
-   * per request; its adapter throws before `"llm.request"` when there are more. See the
-   * adapter's README.
+   * per request (its `autoCache` option takes one of them); its adapter throws before
+   * `"llm.request"` when there are more. See the adapter's README.
    */
   cachePoint?: true
 }
@@ -36,8 +36,8 @@ export type ImageBlock = {
    * caches only at marked points (Anthropic) send it; adapters whose provider caches
    * automatically ignore it. A hint, not a guarantee: the provider decides whether a cache
    * entry is written or read (e.g. a minimum prefix length). Anthropic allows at most 4 points
-   * per request; its adapter throws before `"llm.request"` when there are more. See the
-   * adapter's README.
+   * per request (its `autoCache` option takes one of them); its adapter throws before
+   * `"llm.request"` when there are more. See the adapter's README.
    */
   cachePoint?: true
 }

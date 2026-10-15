@@ -98,7 +98,7 @@ const messages: Message[] = [{
 - The provider may cache everything up to and including the marked block: the system prompt first, then the messages in order.
 - Adapters whose provider caches only at marked points (Anthropic) send it. Adapters whose provider caches automatically (OpenAI, Gemini) ignore it, and so does Ollama.
 - It is a hint, not a guarantee. The provider decides whether a cache entry is written or read (for example, a prefix may be too short to cache).
-- Anthropic allows at most 4 points per request. Its adapter throws before `"llm.request"` when there are more.
+- Anthropic allows at most 4 points per request. Its adapter throws before `"llm.request"` when there are more. With the adapter's `autoCache` option on, the automatic marker takes one of the 4.
 - `cachePoint` takes only `true`. Omit the field for no point.
 - Tool messages (`role: 'tool'`) cannot be marked.
 
