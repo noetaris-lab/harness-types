@@ -282,8 +282,16 @@ describe('LLMUsageEvent', () => {
     expectTypeOf<LLMUsageEvent['output']>().toEqualTypeOf<LLMResponse | undefined>()
   })
 
-  it('tokens has input, output and optional cacheRead / cacheWrite', () => {
-    expectTypeOf<LLMUsageEvent['tokens']>().toEqualTypeOf<{ input: number; output: number; cacheRead?: number; cacheWrite?: number }>()
+  it('tokens has input, output and optional cacheRead / cacheWrite / cacheWriteByTtl', () => {
+    expectTypeOf<LLMUsageEvent['tokens']>().toEqualTypeOf<{ input: number; output: number; cacheRead?: number; cacheWrite?: number; cacheWriteByTtl?: Record<string, number> }>()
+  })
+
+  it('tokens.cacheWriteByTtl is omitted, not set to undefined', () => {
+    const _omitted: LLMUsageEvent['tokens'] = { input: 10, output: 2, cacheWrite: 5 }
+    // @ts-expect-error — omit the field when the split is unknown
+    const _undefined: LLMUsageEvent['tokens'] = { input: 10, output: 2, cacheWrite: 5, cacheWriteByTtl: undefined }
+    void _omitted
+    void _undefined
   })
 
 })
@@ -371,6 +379,18 @@ describe('LLMResponse.usage cache fields', () => {
   it('cache fields are optional numbers', () => {
     expectTypeOf<LLMResponse['usage']['cacheReadTokens']>().toEqualTypeOf<number | undefined>()
     expectTypeOf<LLMResponse['usage']['cacheWriteTokens']>().toEqualTypeOf<number | undefined>()
+  })
+
+  it('cacheWriteTokensByTtl maps any TTL label to a token count', () => {
+    expectTypeOf<LLMResponse['usage']['cacheWriteTokensByTtl']>().toEqualTypeOf<Record<string, number> | undefined>()
+  })
+
+  it('cacheWriteTokensByTtl is omitted, not set to undefined', () => {
+    const _omitted: LLMResponse['usage'] = { inputTokens: 10, outputTokens: 2, cacheWriteTokens: 5 }
+    // @ts-expect-error — omit the field when the split is unknown
+    const _undefined: LLMResponse['usage'] = { inputTokens: 10, outputTokens: 2, cacheWriteTokens: 5, cacheWriteTokensByTtl: undefined }
+    void _omitted
+    void _undefined
   })
 
 })

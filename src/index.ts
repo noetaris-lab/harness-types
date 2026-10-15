@@ -123,6 +123,14 @@ export interface LLMResponse {
      */
     cacheWriteTokens?: number
     /**
+     * `cacheWriteTokens` split by cache lifetime (TTL). Each key is the provider's TTL label
+     * (for example `'5m'`, `'1h'`, `'30m'`); each value is the input tokens written with that
+     * TTL. The values add up to `cacheWriteTokens`, which is then present too. Absent when the
+     * adapter cannot tell the split. Which keys an adapter reports is in its README; a reported
+     * key with `0` is a real count. Keys are strings because TTL labels differ by provider.
+     */
+    cacheWriteTokensByTtl?: Record<string, number>
+    /**
      * The model's total context window capacity in tokens.
      * Present only when the adapter can determine it.
      * Absent when the adapter cannot determine capacity.
@@ -163,9 +171,10 @@ export interface LLMRequestEvent {
  * after a successful provider call.
  *
  * `tokens` carries the same numbers as the returned `LLMResponse.usage`: `input` = `inputTokens`,
- * `output` = `outputTokens`, `cacheRead` = `cacheReadTokens`, `cacheWrite` = `cacheWriteTokens`
- * (present exactly when the usage field is). Mock adapters report the `usage` of the response
- * they return.
+ * `output` = `outputTokens`, `cacheRead` = `cacheReadTokens`, `cacheWrite` = `cacheWriteTokens`,
+ * `cacheWriteByTtl` = `cacheWriteTokensByTtl` (present exactly when the usage field is). Mock
+ * adapters report the `usage` of the response they return. `cacheWriteByTtl` may be the same
+ * object as in `usage`; observers must not mutate it.
  *
  * `output` is opt-in — it may contain sensitive data; adapters default to omitting it. When
  * present it is the normalized {@link LLMResponse} that `invoke()` returns, passed by reference.
@@ -175,7 +184,7 @@ export interface LLMRequestEvent {
 export interface LLMUsageEvent {
   /** Correlation id matching the `"llm.request"` event for the same `invoke()` call (see {@link LLMRequestEvent.callId}). */
   callId:            string
-  tokens:            { input: number; output: number; cacheRead?: number; cacheWrite?: number }
+  tokens:            { input: number; output: number; cacheRead?: number; cacheWrite?: number; cacheWriteByTtl?: Record<string, number> }
   modelId:           string
   stopReason:        LLMResponse['stopReason']
   providerName:      string
