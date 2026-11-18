@@ -10,12 +10,13 @@ export type TextBlock = {
   text: string
   /**
    * Marks the end of a cacheable prefix: the provider may cache everything up to and including
-   * this block (the system prompt first, then the messages in order). Adapters whose provider
-   * caches only at marked points (Anthropic) send it; adapters whose provider caches
-   * automatically ignore it. A hint, not a guarantee: the provider decides whether a cache
-   * entry is written or read (e.g. a minimum prefix length). Anthropic allows at most 4 points
-   * per request (its `autoCache` option takes one of them); its adapter throws before
-   * `"llm.request"` when there are more. See the adapter's README.
+   * this block (the system prompt first, then the messages in order). The Anthropic adapter
+   * sends it. The OpenAI adapter sends it for gpt-5.6 and later and for model names it does not
+   * know, and leaves it out for models known to be older. The Gemini and Ollama adapters do not
+   * send it. A hint, not a guarantee: the provider decides whether a cache entry is written or
+   * read (e.g. a minimum prefix length). At most 4 points per request on Anthropic (its
+   * `autoCache` option takes one of them) and 3 on OpenAI, on the models that get the field;
+   * the adapter throws before `"llm.request"` when there are more. See the adapter's README.
    */
   cachePoint?: true
 }
@@ -32,12 +33,13 @@ export type ImageBlock = {
   mediaType: string
   /**
    * Marks the end of a cacheable prefix: the provider may cache everything up to and including
-   * this block (the system prompt first, then the messages in order). Adapters whose provider
-   * caches only at marked points (Anthropic) send it; adapters whose provider caches
-   * automatically ignore it. A hint, not a guarantee: the provider decides whether a cache
-   * entry is written or read (e.g. a minimum prefix length). Anthropic allows at most 4 points
-   * per request (its `autoCache` option takes one of them); its adapter throws before
-   * `"llm.request"` when there are more. See the adapter's README.
+   * this block (the system prompt first, then the messages in order). The Anthropic adapter
+   * sends it. The OpenAI adapter sends it for gpt-5.6 and later and for model names it does not
+   * know, and leaves it out for models known to be older. The Gemini and Ollama adapters do not
+   * send it. A hint, not a guarantee: the provider decides whether a cache entry is written or
+   * read (e.g. a minimum prefix length). At most 4 points per request on Anthropic (its
+   * `autoCache` option takes one of them) and 3 on OpenAI, on the models that get the field;
+   * the adapter throws before `"llm.request"` when there are more. See the adapter's README.
    */
   cachePoint?: true
 }

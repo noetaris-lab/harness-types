@@ -96,11 +96,19 @@ const messages: Message[] = [{
 ```
 
 - The provider may cache everything up to and including the marked block: the system prompt first, then the messages in order.
-- Adapters whose provider caches only at marked points (Anthropic) send it. Adapters whose provider caches automatically (OpenAI, Gemini) ignore it, and so does Ollama.
+- What an adapter does with it depends on the provider: see the table below.
 - It is a hint, not a guarantee. The provider decides whether a cache entry is written or read (for example, a prefix may be too short to cache).
-- Anthropic allows at most 4 points per request. Its adapter throws before `"llm.request"` when there are more. With the adapter's `autoCache` option on, the automatic marker takes one of the 4.
 - `cachePoint` takes only `true`. Omit the field for no point.
 - Tool messages (`role: 'tool'`) cannot be marked.
+
+| Adapter | What `cachePoint` does | Limit per request (system and messages together) |
+|---|---|---|
+| Anthropic | Sent as `cache_control` on the block. | 4. With the adapter's `autoCache` option on, the automatic marker takes one of the 4. |
+| OpenAI | Sent as `prompt_cache_breakpoint` on the part, for gpt-5.6 and later and for model names the adapter does not know. Not sent, and not counted, for models known to be older: there it has no effect. | 3, on models that get the field. |
+| Gemini | Not sent. Gemini caches prompt prefixes on its own. | None. |
+| Ollama | Not sent. Ollama has no prompt-cache marker. | None. |
+
+The Anthropic and OpenAI adapters throw before `"llm.request"` when a request has more points than the limit. An agent that runs on both stays within 3.
 
 **Usage fields.** `LLMResponse.usage` (and the `"llm.response"` event's `tokens`) report:
 
