@@ -89,6 +89,12 @@ describe('LLMResponse', () => {
     void _withoutRaw
   })
 
+  it('reasoning is an optional string', () => {
+    expectTypeOf<LLMResponse['reasoning']>().toEqualTypeOf<string | undefined>()
+    const response: LLMResponse = { text: '4', reasoning: 'Two plus two is four.', toolCalls: [], stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 } }
+    expect(response.reasoning).toBe('Two plus two is four.')
+  })
+
   it('toolCalls is required and cannot be omitted', () => {
     // @ts-expect-error — toolCalls is required, not optional
     const _bad: LLMResponse = { text: 'hello', stopReason: 'end' }
@@ -299,8 +305,8 @@ describe('LLMUsageEvent', () => {
     expectTypeOf<LLMUsageEvent['output']>().toEqualTypeOf<LLMResponse | undefined>()
   })
 
-  it('tokens has input, output and optional cacheRead / cacheWrite / cacheWriteByTtl', () => {
-    expectTypeOf<LLMUsageEvent['tokens']>().toEqualTypeOf<{ input: number; output: number; cacheRead?: number; cacheWrite?: number; cacheWriteByTtl?: Record<string, number> }>()
+  it('tokens has input, output and optional reasoning / cacheRead / cacheWrite / cacheWriteByTtl', () => {
+    expectTypeOf<LLMUsageEvent['tokens']>().toEqualTypeOf<{ input: number; output: number; reasoning?: number; cacheRead?: number; cacheWrite?: number; cacheWriteByTtl?: Record<string, number> }>()
   })
 
   it('tokens.cacheWriteByTtl is omitted, not set to undefined', () => {
@@ -400,6 +406,12 @@ describe('LLMResponse.usage cache fields', () => {
 
   it('cacheWriteTokensByTtl maps any TTL label to a token count', () => {
     expectTypeOf<LLMResponse['usage']['cacheWriteTokensByTtl']>().toEqualTypeOf<Record<string, number> | undefined>()
+  })
+
+  it('reasoningTokens is an optional number', () => {
+    expectTypeOf<LLMResponse['usage']['reasoningTokens']>().toEqualTypeOf<number | undefined>()
+    const usage: LLMResponse['usage'] = { inputTokens: 10, outputTokens: 30, reasoningTokens: 25 }
+    expect(usage.reasoningTokens).toBe(25)
   })
 
   it('cacheWriteTokensByTtl is omitted, not set to undefined', () => {
