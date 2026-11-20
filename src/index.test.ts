@@ -1,5 +1,5 @@
 import { describe, it, expectTypeOf, expect } from 'vitest'
-import type { Message, Tool, ToolCall, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, LLMErrorEvent, ContentBlock, TextBlock, ImageBlock, InvokeOptions } from './index.js'
+import type { Message, Tool, ToolCall, ProviderState, LLMResponse, LLM, ToolCallEvent, ToolResultEvent, LLMRequestEvent, LLMUsageEvent, LLMErrorEvent, ContentBlock, TextBlock, ImageBlock, InvokeOptions } from './index.js'
 import { toBlocks } from './index.js'
 
 describe('Message discriminated union', () => {
@@ -57,6 +57,29 @@ describe('ToolCall', () => {
     // @ts-expect-error — name is required
     const _noName: ToolCall = { id: 'tc-1', input: null }
     void _noName
+  })
+
+  it('compiles without providerState', () => {
+    const call: ToolCall = { id: 'tc-1', name: 'lookup', input: {} }
+    expect(call.providerState).toBeUndefined()
+  })
+
+  it('accepts providerState keyed by provider', () => {
+    const call: ToolCall = {
+      id: 'tc-1',
+      name: 'lookup',
+      input: {},
+      providerState: { gemini: { thoughtSignature: 'c2ln' }, anthropic: [{ type: 'thinking' }] },
+    }
+    expectTypeOf(call.providerState).toEqualTypeOf<ProviderState | undefined>()
+    expect(call.providerState?.gemini).toEqual({ thoughtSignature: 'c2ln' })
+  })
+
+  it('types ProviderState values as unknown', () => {
+    expectTypeOf<ProviderState['anthropic']>().toEqualTypeOf<unknown>()
+    expectTypeOf<ProviderState['gemini']>().toEqualTypeOf<unknown>()
+    expectTypeOf<ProviderState['openai']>().toEqualTypeOf<unknown>()
+    expectTypeOf<ProviderState['other']>().toEqualTypeOf<unknown>()
   })
 
 })

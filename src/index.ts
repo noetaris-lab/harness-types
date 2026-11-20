@@ -83,6 +83,21 @@ export interface Tool {
 }
 
 /**
+ * Data a provider needs back on a later call, keyed by provider.
+ *
+ * Each adapter reads and writes only its own key and ignores the others.
+ * The values are opaque: do not read or change them. They must be plain JSON
+ * (no `undefined`, no class instances), so they survive a session store and
+ * a fork branch unchanged.
+ */
+export interface ProviderState {
+  anthropic?: unknown
+  gemini?: unknown
+  openai?: unknown
+  [provider: string]: unknown
+}
+
+/**
  * A single tool-call request emitted by the LLM in an assistant turn.
  *
  * `id` is provider-assigned and must be echoed back in the corresponding
@@ -92,6 +107,8 @@ export interface ToolCall {
   id: string
   name: string
   input: unknown
+  /** Provider data that came with this call. Keep it when you copy the call into history. */
+  providerState?: ProviderState
 }
 
 /**
