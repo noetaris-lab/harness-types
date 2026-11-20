@@ -72,6 +72,23 @@ describe('LLMResponse', () => {
     void _bad2
   })
 
+  it('accepts stopReason "refusal"', () => {
+    const response: LLMResponse = { text: '', toolCalls: [], stopReason: 'refusal', usage: { inputTokens: 1, outputTokens: 0 } }
+    expect(response.stopReason).toBe('refusal')
+  })
+
+  it('stopReason is exactly end, tool_use, max_tokens or refusal', () => {
+    expectTypeOf<LLMResponse['stopReason']>().toEqualTypeOf<'end' | 'tool_use' | 'max_tokens' | 'refusal'>()
+  })
+
+  it('providerStopReason is an optional string carrying the raw provider value', () => {
+    expectTypeOf<LLMResponse['providerStopReason']>().toEqualTypeOf<string | undefined>()
+    const response: LLMResponse = { text: '', toolCalls: [], stopReason: 'refusal', providerStopReason: 'content_filter', usage: { inputTokens: 1, outputTokens: 0 } }
+    expect(response.providerStopReason).toBe('content_filter')
+    const _withoutRaw: LLMResponse = { text: 'hi', toolCalls: [], stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 } }
+    void _withoutRaw
+  })
+
   it('toolCalls is required and cannot be omitted', () => {
     // @ts-expect-error — toolCalls is required, not optional
     const _bad: LLMResponse = { text: 'hello', stopReason: 'end' }

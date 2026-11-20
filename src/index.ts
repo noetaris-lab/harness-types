@@ -97,14 +97,30 @@ export interface ToolCall {
 /**
  * Normalized response returned by every {@link LLM} adapter.
  *
- * `text` may be empty when `stopReason` is `'tool_use'`.
- * `toolCalls` is empty when `stopReason` is `'end'` or `'max_tokens'`.
+ * `text` may be empty when `stopReason` is `'tool_use'` or `'refusal'`.
+ * `toolCalls` is empty when `stopReason` is `'end'`, `'max_tokens'` or `'refusal'`.
  * `usage` is always present — all adapters must populate it.
  */
 export interface LLMResponse {
   text: string
   toolCalls: ToolCall[]
-  stopReason: 'end' | 'tool_use' | 'max_tokens'
+  /**
+   * Why the model stopped, mapped from the provider's own value:
+   *
+   * - `'end'`: the answer is done. Also used for any provider value that has no closer match;
+   *   check `providerStopReason` to tell those apart.
+   * - `'tool_use'`: the model asks for one or more tool calls.
+   * - `'max_tokens'`: the answer was cut off by a token limit.
+   * - `'refusal'`: the model declined to answer, or the provider blocked the answer
+   *   (a safety or content filter). `text` may be empty or partial.
+   */
+  stopReason: 'end' | 'tool_use' | 'max_tokens' | 'refusal'
+  /**
+   * The provider's raw stop value, unchanged (for example `'end_turn'`, `'content_filter'`,
+   * `'SAFETY'`). Absent when the provider did not send one. Use it when `stopReason` is too
+   * coarse, such as an Anthropic `'pause_turn'` or a Gemini `'MALFORMED_FUNCTION_CALL'`.
+   */
+  providerStopReason?: string
   usage: {
     /**
      * Total input tokens of this call, cached tokens included. Compare it with
