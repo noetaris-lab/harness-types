@@ -1,6 +1,7 @@
 {
   "name": "@noetaris/harness-types",
   "version": "0.12.0",
+  "license": "MIT",
   "description": "Shared LLM type contract for the @noetaris/harness ecosystem",
   "type": "module",
   "repository": {
